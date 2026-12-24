@@ -148,7 +148,8 @@ def fetch_telegram():
                 continue
             items.append({"source": f"Telegram @{ch}", "text": clean[:500],
                           "url": link.group(1) if link else f"https://t.me/{ch}",
-                          "time": ts.astimezone(CST).strftime("%m-%d %H:%M") if ts else ""})
+                          "time": ts.astimezone(CST).strftime("%m-%d %H:%M") if ts else "",
+                          "ts": ts.timestamp() if ts else 0})
     return items
 
 def fetch_hn():
@@ -160,7 +161,7 @@ def fetch_hn():
             if s and s.get("title") and s.get("score", 0) >= 80:
                 items.append({"source": "Hacker News", "text": s["title"],
                               "url": s.get("url") or f"https://news.ycombinator.com/item?id={i}",
-                              "time": ""})
+                              "time": "", "ts": s.get("time", 0)})
     except Exception as e:
         print("hn fail", e)
     return items
@@ -198,7 +199,17 @@ def fetch_rss():
             link = (it.findtext("link") or (link_el.get("href") if link_el is not None else "") or "").strip()
             desc = re.sub(r"<[^>]+>", " ", it.findtext("description") or it.findtext(ns + "summary") or "")
             if title and link:
-                items.append({"source": name, "text": (title + " " + desc)[:500], "url": link, "time": ""})
+                ts = 0
+                pub = it.findtext("pubDate") or it.findtext("{http://www.w3.org/2005/Atom}published") or it.findtext("{http://www.w3.org/2005/Atom}updated")
+                if pub:
+                    try:
+                        ts = parsedate_to_datetime(pub).timestamp()
+                    except Exception:
+                        try:
+                            ts = datetime.fromisoformat(pub.replace("Z", "+00:00")).timestamp()
+                        except Exception:
+                            ts = 0
+                items.append({"source": name, "text": (title + " " + desc)[:500], "url": link, "time": "", "ts": ts})
             if len([i for i in items if i["source"] == name]) >= 8:
                 break
     return items
@@ -215,7 +226,8 @@ def fetch_reddit():
             d = ch["data"]
             if d.get("score", 0) >= 100 and not d.get("stickied"):
                 items.append({"source": f"Reddit r/{sub}", "text": d["title"][:500],
-                              "url": "https://www.reddit.com" + d["permalink"], "time": ""})
+                              "url": "https://www.reddit.com" + d["permalink"], "time": "",
+                              "ts": d.get("created_utc", 0)})
     return items
 
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
@@ -281,10 +293,16 @@ def main():
     m = re.search(r"\[.*\]", text, re.S)
     entries = json.loads(m.group(0)) if m else []
     entries = [e for e in entries if e.get("title") and e.get("url") and e["url"] not in seen][:10]
+    ts_by_url = {i["url"]: i.get("ts", 0) for i in items}
+    for e in entries:
+        e["ts"] = ts_by_url.get(e["url"], 0)
+        if e["ts"]:
+            e["time"] = datetime.fromtimestamp(e["ts"], CST).strftime("%m-%d %H:%M")
+    entries.sort(key=lambda e: -e.get("ts", 0))
     if not entries:
         sys.exit("LLM returned no usable entries")
     today = datetime.now(CST).strftime("%Y-%m-%d")
-    store[today] = entries + store.get(today, [])
+    store[today] = sorted(entries + store.get(today, []), key=lambda e: -e.get("ts", 0))
     for day in list(store)[:-30]:
         del store[day]
     json.dump(store, open("site/data.json", "w"), ensure_ascii=False)

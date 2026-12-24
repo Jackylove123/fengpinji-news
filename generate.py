@@ -8,7 +8,7 @@ this runtime, and called with native fallback + max_price=0 so a paid model
 can never be billed. Region-refused / rate-limited / timed-out models are
 demoted automatically.
 """
-import html, json, os, re, sys, time, urllib.request, urllib.error
+import html, json, os, re, sys, time, urllib.request, xml.etree.ElementTree as ET, urllib.error
 from datetime import datetime, timezone, timedelta
 
 KEY = os.environ["OPENROUTER_API_KEY"]
@@ -165,12 +165,65 @@ def fetch_hn():
         print("hn fail", e)
     return items
 
+RSS = [
+    ("TechCrunch", "https://techcrunch.com/feed/"),
+    ("The Verge", "https://www.theverge.com/rss/index.xml"),
+    ("Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
+    ("MIT Tech Review", "https://www.technologyreview.com/feed/"),
+    ("IEEE Spectrum", "https://spectrum.ieee.org/feeds/feed.rss"),
+    ("Quanta Magazine", "https://www.quantamagazine.org/feed/"),
+    ("Nature", "https://www.nature.com/nature.rss"),
+    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
+    ("VentureBeat AI", "https://venturebeat.com/category/ai/feed/"),
+    ("The Decoder", "https://the-decoder.com/feed/"),
+    ("MarkTechPost", "https://www.marktechpost.com/feed/"),
+    ("arXiv cs.AI", "https://export.arxiv.org/rss/cs.AI"),
+    ("arXiv cs.RO", "https://export.arxiv.org/rss/cs.RO"),
+    ("bioRxiv", "https://www.biorxiv.org/rss/recent.xml"),
+]
+REDDIT = ["MachineLearning", "robotics", "singularity", "biotech", "QuantumComputing"]
+
+def fetch_rss():
+    items = []
+    for name, url in RSS:
+        try:
+            root = ET.fromstring(http(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30))
+        except Exception as e:
+            print("rss fail", name, e); continue
+        entries = list(root.iter("item")) or list(root.iter("{http://www.w3.org/2005/Atom}entry"))
+        for it in entries:
+            ns = "{http://www.w3.org/2005/Atom}"
+            title = (it.findtext("title") or it.findtext(ns + "title") or "").strip()
+            link_el = it.find(ns + "link")
+            link = (it.findtext("link") or (link_el.get("href") if link_el is not None else "") or "").strip()
+            desc = re.sub(r"<[^>]+>", " ", it.findtext("description") or it.findtext(ns + "summary") or "")
+            if title and link:
+                items.append({"source": name, "text": (title + " " + desc)[:500], "url": link, "time": ""})
+            if len([i for i in items if i["source"] == name]) >= 8:
+                break
+    return items
+
+def fetch_reddit():
+    items = []
+    for sub in REDDIT:
+        try:
+            data = json.loads(http(f"https://www.reddit.com/r/{sub}/hot.json?limit=15",
+                                   headers={"User-Agent": "Mozilla/5.0"}, timeout=30))
+        except Exception as e:
+            print("reddit fail", sub, e); continue
+        for ch in data["data"]["children"]:
+            d = ch["data"]
+            if d.get("score", 0) >= 100 and not d.get("stickied"):
+                items.append({"source": f"Reddit r/{sub}", "text": d["title"][:500],
+                              "url": "https://www.reddit.com" + d["permalink"], "time": ""})
+    return items
+
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
 任务：挑出真正重要的科技进展，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
 不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。
 英文内容忠实译成中文。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
-最多 10 条，按重要性排序；不够格就少给，不要凑数。原始帖子：
+最多 10 条，按重要性排序；不够格就少给，不要凑数。来源要多样，同一个来源最多 3 条。原始帖子：
 """
 
 def render(date_str, entries, model_used, scanned):
@@ -205,7 +258,18 @@ def main():
     if os.path.exists("site/data.json"):
         store = json.load(open("site/data.json"))
     seen = {e["url"] for day in store.values() for e in day}
-    items = [i for i in fetch_telegram() + fetch_hn() if i["url"] not in seen][:40]
+    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() if i["url"] not in seen]
+    by_source = {}
+    for i in raw:
+        by_source.setdefault(i["source"], []).append(i)
+    items = []
+    while len(items) < 60 and any(by_source.values()):
+        for src in list(by_source):
+            if by_source[src] and len([x for x in items if x["source"] == src]) < 6:
+                items.append(by_source[src].pop(0))
+            elif by_source[src]:
+                by_source[src] = []
+    print("sources:", {k: len([x for x in items if x["source"] == k]) for k in by_source})
     print("seen urls:", len(seen))
     print("scanned:", len(items))
     if not items:

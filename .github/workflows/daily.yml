@@ -1,7 +1,7 @@
 name: daily-news
 on:
   schedule:
-    - cron: "35 1,5,9,13,17,21 * * *"
+    - cron: "0 23,1,4,6,9,12,15 * * *"
   workflow_dispatch:
 permissions:
   contents: write

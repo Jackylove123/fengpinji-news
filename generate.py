@@ -302,7 +302,16 @@ def main():
     if not entries:
         sys.exit("LLM returned no usable entries")
     today = datetime.now(CST).strftime("%Y-%m-%d")
-    store[today] = sorted(entries + store.get(today, []), key=lambda e: -e.get("ts", 0))
+    store[today] = entries + store.get(today, [])
+    for e in store[today]:  # backfill ts for entries saved before ts existed
+        if not e.get("ts") and e.get("time"):
+            for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
+                try:
+                    e["ts"] = datetime.strptime(f"{today[:4]}-{e['time']}", fmt).replace(tzinfo=CST).timestamp()
+                    break
+                except ValueError:
+                    pass
+    store[today].sort(key=lambda e: -e.get("ts", 0))
     for day in list(store)[:-30]:
         del store[day]
     json.dump(store, open("site/data.json", "w"), ensure_ascii=False)

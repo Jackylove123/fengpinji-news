@@ -1,7 +1,7 @@
 name: daily-news
 on:
   schedule:
-    - cron: "35 1 * * *"
+    - cron: "35 1,5,9,13,17,21 * * *"
   workflow_dispatch:
 permissions:
   contents: write
@@ -24,6 +24,7 @@ jobs:
       - name: Generate briefing
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          ZHIPU_API_KEY: ${{ secrets.ZHIPU_API_KEY }}
         run: python3 generate.py
       - name: Keep archive in repo
         run: |

@@ -73,6 +73,21 @@ def llm(models, prompt, timeout=120):
             return content, data.get("model", "?")
         last_err = f"{chunk} empty reply"
         print("llm chunk failed:", last_err)
+    # Last resort only: paid Zhipu key, used when every free model failed.
+    zkey = os.environ.get("ZHIPU_API_KEY")
+    if zkey:
+        print("free chain exhausted, using paid Zhipu fallback")
+        body = {"model": "glm-4.7-flash",
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 8000, "thinking": {"type": "disabled"}}
+        req = urllib.request.Request("https://open.bigmodel.cn/api/paas/v4/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={"Authorization": "Bearer " + zkey, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            data = json.loads(r.read().decode())
+        content = data["choices"][0]["message"].get("content") or ""
+        if content.strip():
+            return content, "zhipu/glm-4.7-flash (paid fallback)"
     raise RuntimeError(f"all model chunks failed, last: {last_err}")
 
 def probe(models):
@@ -140,7 +155,7 @@ PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到�
 不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。
 英文内容忠实译成中文。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
-最多 25 条，按重要性排序。原始帖子：
+最多 10 条，按重要性排序；不够格就少给，不要凑数。原始帖子：
 """
 
 def render(date_str, entries, model_used, scanned):
@@ -169,19 +184,28 @@ def main():
     print("free pool:", models)
     chain = probe(models)
     print("chain:", chain)
-    items = (fetch_telegram() + fetch_hn())[:70]
+    os.makedirs("site", exist_ok=True)
+    store = {}
+    if os.path.exists("site/data.json"):
+        store = json.load(open("site/data.json"))
+    seen = {e["url"] for day in store.values() for e in day}
+    items = [i for i in fetch_telegram() + fetch_hn() if i["url"] not in seen][:70]
+    print("seen urls:", len(seen))
     print("scanned:", len(items))
     if not items:
         sys.exit("no items fetched")
     text, model_used = llm(chain, PROMPT + json.dumps(items, ensure_ascii=False))
     m = re.search(r"\[.*\]", text, re.S)
     entries = json.loads(m.group(0)) if m else []
-    entries = [e for e in entries if e.get("title") and e.get("url")][:25]
+    entries = [e for e in entries if e.get("title") and e.get("url") and e["url"] not in seen][:10]
     if not entries:
         sys.exit("LLM returned no usable entries")
     today = datetime.now(CST).strftime("%Y-%m-%d")
-    os.makedirs("site", exist_ok=True)
-    page = render(today, entries, model_used, len(items))
+    store[today] = entries + store.get(today, [])
+    for day in list(store)[:-30]:
+        del store[day]
+    json.dump(store, open("site/data.json", "w"), ensure_ascii=False)
+    page = render(today, store[today], model_used, len(items))
     open("site/index.html", "w").write(page)
     open(f"site/{today}.html", "w").write(page)
     open("site/CNAME", "w").write("fengpinji.cc.cd\n")

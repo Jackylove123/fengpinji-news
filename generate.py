@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Daily tech briefing generator.
+
+Sources: public Telegram previews (no login) + Hacker News.
+LLM: OpenRouter FREE models only. The model chain is rebuilt every run from
+the live models API (price must be 0 and id must end with :free), probed in
+this runtime, and called with native fallback + max_price=0 so a paid model
+can never be billed. Region-refused / rate-limited / timed-out models are
+demoted automatically.
+"""
+import html, json, os, re, sys, time, urllib.request, urllib.error
+from datetime import datetime, timezone, timedelta
+
+KEY = os.environ["OPENROUTER_API_KEY"]
+BASE = "https://openrouter.ai/api/v1"
+CST = timezone(timedelta(hours=8))
+
+TELEGRAM = ["testingcatalog", "ZaiHuaPd", "iphone", "science", "kejiqu",
+            "roboaimedia", "prompt", "CalatheaAI", "resonancealliance",
+            "bioacc", "aifuturetechnews", "ai_fans"]
+
+# Preferred order when several free models are alive (usage / Chinese quality).
+PREFERENCE = ["z-ai/glm-5.3:free", "nvidia/nemotron-3.5-super-vl:free",
+              "nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free",
+              "recursive/flint-v1.1:free", "prime-intellect/intellect-4:free",
+              "particle-ai/particle-1:free", "nvidia/nemotron-3.5-lightning:free",
+              "google/gemma-4-26b-a4b-it:free", "~z-ai/glm-latest:free",
+              "~recursive/flint-latest:free"]
+
+def http(url, data=None, headers=None, timeout=60):
+    req = urllib.request.Request(url, data=data, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", "ignore")
+
+def free_models():
+    data = json.loads(http(BASE + "/models", timeout=30))["data"]
+    free = [m["id"] for m in data
+            if m["id"].endswith(":free")
+            and float(m["pricing"]["prompt"]) == 0
+            and float(m["pricing"]["completion"]) == 0]
+    ranked = [m for m in PREFERENCE if m in free] + [m for m in free if m not in PREFERENCE]
+    return ranked
+
+def llm(models, prompt, timeout=180):
+    """One request, native fallback across free models only, price capped at 0."""
+    body = {"models": models + ["openrouter/free"],
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 6000,
+            "provider": {"max_price": {"prompt": 0, "completion": 0}}}
+    req = urllib.request.Request(BASE + "/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read().decode())
+    cost = (data.get("usage") or {}).get("cost")
+    if cost not in (0, 0.0, None):
+        raise RuntimeError(f"non-zero cost reported: {cost}")
+    return data["choices"][0]["message"]["content"], data.get("model", "?")
+
+def probe(models):
+    alive, dead = [], []
+    for m in models[:10]:
+        try:
+            t0 = time.time()
+            text, _ = llm([m], "Reply with exactly: OK", timeout=45)
+            alive.append((m, round(time.time() - t0, 1)))
+        except Exception as e:
+            dead.append((m, str(e)[:100]))
+    print("alive:", alive); print("dead:", dead)
+    return [m for m, _ in alive] or models[:3]
+
+def fetch_telegram():
+    items, cutoff = [], datetime.now(timezone.utc) - timedelta(hours=30)
+    for ch in TELEGRAM:
+        try:
+            page = http(f"https://t.me/s/{ch}", headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+        except Exception as e:
+            print("tg fail", ch, e); continue
+        for block in re.findall(r'tgme_widget_message_wrap.*?(?=tgme_widget_message_wrap|$)', page, re.S):
+            text = re.search(r'tgme_widget_message_text[^>]*>(.*?)</div>', block, re.S)
+            when = re.search(r'datetime="([^"]+)"', block)
+            link = re.search(r'href="(https://t\.me/[^"]+/\d+)"', block)
+            if not text:
+                continue
+            clean = html.unescape(re.sub(r"<[^>]+>", " ", text.group(1)))
+            clean = re.sub(r"\s+", " ", clean).strip()
+            if len(clean) < 40:
+                continue
+            ts = None
+            if when:
+                try:
+                    ts = datetime.fromisoformat(when.group(1).replace("Z", "+00:00"))
+                except ValueError:
+                    pass
+            if ts and ts < cutoff:
+                continue
+            items.append({"source": f"Telegram @{ch}", "text": clean[:900],
+                          "url": link.group(1) if link else f"https://t.me/{ch}",
+                          "time": ts.astimezone(CST).strftime("%m-%d %H:%M") if ts else ""})
+    return items
+
+def fetch_hn():
+    items = []
+    try:
+        ids = json.loads(http("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=30))[:40]
+        for i in ids:
+            s = json.loads(http(f"https://hacker-news.firebaseio.com/v0/item/{i}.json", timeout=15))
+            if s and s.get("title") and s.get("score", 0) >= 80:
+                items.append({"source": "Hacker News", "text": s["title"],
+                              "url": s.get("url") or f"https://news.ycombinator.com/item?id={i}",
+                              "time": ""})
+    except Exception as e:
+        print("hn fail", e)
+    return items
+
+PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
+任务：挑出真正重要的科技进展，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
+不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。
+英文内容忠实译成中文。输出纯 JSON 数组，不要任何其他文字，每条格式：
+{"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
+最多 25 条，按重要性排序。原始帖子：
+"""
+
+def render(date_str, entries, model_used, scanned):
+    cards = "\n".join(
+        f'<article><h2><a href="{html.escape(e["url"])}">{html.escape(e["title"])}</a></h2>'
+        f'<p>{html.escape(e["summary"])}</p>'
+        f'<div class="meta">{html.escape(e["source"])} · {html.escape(e.get("time",""))}</div></article>'
+        for e in entries)
+    return f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>科技日报 {date_str}</title>
+<style>body{{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;background:#fafafa;color:#1a1a1a}}
+h1{{font-size:26px}} .sub{{color:#888;font-size:13px;margin-bottom:20px}}
+article{{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:16px 18px;margin-bottom:14px}}
+h2{{font-size:17px;margin:0 0 8px}} h2 a{{color:#1a1a1a;text-decoration:none}} h2 a:hover{{color:#2563eb}}
+p{{margin:0;line-height:1.65;font-size:15px}} .meta{{color:#999;font-size:12px;margin-top:10px}}
+footer{{color:#aaa;font-size:12px;text-align:center;margin:28px 0}}</style></head><body>
+<h1>科技日报 · {date_str}</h1>
+<div class="sub">AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)}</div>
+{cards}
+<footer>每日自动生成 · 内容来自公开源，摘要由 AI 生成，请以原文为准</footer>
+</body></html>"""
+
+def main():
+    models = free_models()
+    print("free pool:", models)
+    chain = probe(models)
+    print("chain:", chain)
+    items = fetch_telegram() + fetch_hn()
+    print("scanned:", len(items))
+    if not items:
+        sys.exit("no items fetched")
+    text, model_used = llm(chain, PROMPT + json.dumps(items, ensure_ascii=False))
+    m = re.search(r"\[.*\]", text, re.S)
+    entries = json.loads(m.group(0)) if m else []
+    entries = [e for e in entries if e.get("title") and e.get("url")][:25]
+    if not entries:
+        sys.exit("LLM returned no usable entries")
+    today = datetime.now(CST).strftime("%Y-%m-%d")
+    os.makedirs("site", exist_ok=True)
+    page = render(today, entries, model_used, len(items))
+    open("site/index.html", "w").write(page)
+    open(f"site/{today}.html", "w").write(page)
+    open("site/CNAME", "w").write("fengpinji.cc.cd\n")
+    print(f"done {today}: {len(entries)} entries via {model_used}")
+
+if __name__ == "__main__":
+    main()

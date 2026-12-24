@@ -41,7 +41,7 @@ def free_models():
     ranked = [m for m in PREFERENCE if m in free] + [m for m in free if m not in PREFERENCE]
     return ranked
 
-def llm(models, prompt, timeout=180):
+def llm(models, prompt, timeout=120):
     """Native fallback in chunks of 3 (API limit), free models only, price capped at 0.
     On error/timeout/refusal, move to the next chunk."""
     chain = list(models) + ["openrouter/free"]
@@ -50,7 +50,8 @@ def llm(models, prompt, timeout=180):
         chunk = chain[i:i + 3]
         body = {"models": chunk,
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 6000,
+                "max_tokens": 8000,
+                "reasoning": {"exclude": True, "effort": "low"},
                 "provider": {"max_price": {"prompt": 0, "completion": 0}}}
         req = urllib.request.Request(BASE + "/chat/completions",
             data=json.dumps(body).encode(),
@@ -76,7 +77,7 @@ def llm(models, prompt, timeout=180):
 
 def probe(models):
     alive, dead = [], []
-    for m in models[:10]:
+    for m in models[:9]:
         try:
             t0 = time.time()
             text, _ = llm([m], "Reply with exactly: OK", timeout=45)
@@ -84,7 +85,11 @@ def probe(models):
         except Exception as e:
             dead.append((m, str(e)[:100]))
     print("alive:", alive); print("dead:", dead)
-    return [m for m, _ in alive] or models[:3]
+    chain = [m for m, _ in alive][:9] or models[:9]
+    if chain:  # rotate starting model daily among the best 9
+        k = datetime.now(CST).timetuple().tm_yday % len(chain)
+        chain = chain[k:] + chain[:k]
+    return chain
 
 def fetch_telegram():
     items, cutoff = [], datetime.now(timezone.utc) - timedelta(hours=30)
@@ -111,7 +116,7 @@ def fetch_telegram():
                     pass
             if ts and ts < cutoff:
                 continue
-            items.append({"source": f"Telegram @{ch}", "text": clean[:900],
+            items.append({"source": f"Telegram @{ch}", "text": clean[:500],
                           "url": link.group(1) if link else f"https://t.me/{ch}",
                           "time": ts.astimezone(CST).strftime("%m-%d %H:%M") if ts else ""})
     return items
@@ -164,7 +169,7 @@ def main():
     print("free pool:", models)
     chain = probe(models)
     print("chain:", chain)
-    items = fetch_telegram() + fetch_hn()
+    items = (fetch_telegram() + fetch_hn())[:70]
     print("scanned:", len(items))
     if not items:
         sys.exit("no items fetched")

@@ -41,7 +41,7 @@ def free_models():
     ranked = [m for m in PREFERENCE if m in free] + [m for m in free if m not in PREFERENCE]
     return ranked
 
-def llm(models, prompt, timeout=120):
+def llm(models, prompt, timeout=120, allow_paid=True):
     """Native fallback in chunks of 3 (API limit), free models only, price capped at 0.
     On error/timeout/refusal, move to the next chunk."""
     chain = list(models) + ["openrouter/free"]
@@ -74,7 +74,7 @@ def llm(models, prompt, timeout=120):
         last_err = f"{chunk} empty reply"
         print("llm chunk failed:", last_err)
     # Last resort only: paid Zhipu key, used when every free model failed.
-    zkey = os.environ.get("ZHIPU_API_KEY")
+    zkey = os.environ.get("ZHIPU_API_KEY") if allow_paid else None
     if zkey:
         print("free chain exhausted, using paid Zhipu fallback")
         body = {"model": "glm-4.7-flash",
@@ -95,7 +95,7 @@ def probe(models):
     for m in models[:9]:
         try:
             t0 = time.time()
-            text, _ = llm([m], "Reply with exactly: OK", timeout=45)
+            text, _ = llm([m], "Reply with exactly: OK", timeout=45, allow_paid=False)
             alive.append((m, round(time.time() - t0, 1)))
         except Exception as e:
             dead.append((m, str(e)[:100]))

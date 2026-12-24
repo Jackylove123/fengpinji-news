@@ -50,8 +50,8 @@ def llm(models, prompt, timeout=120):
         chunk = chain[i:i + 3]
         body = {"models": chunk,
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 8000,
-                "reasoning": {"exclude": True, "effort": "low"},
+                "max_tokens": 16000,
+                "reasoning": {"exclude": True, "effort": "none"},
                 "provider": {"max_price": {"prompt": 0, "completion": 0}}}
         req = urllib.request.Request(BASE + "/chat/completions",
             data=json.dumps(body).encode(),
@@ -79,7 +79,7 @@ def llm(models, prompt, timeout=120):
         print("free chain exhausted, using paid Zhipu fallback")
         body = {"model": "glm-4.7-flash",
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 8000, "thinking": {"type": "disabled"}}
+                "max_tokens": 16000, "thinking": {"type": "disabled"}}
         req = urllib.request.Request("https://open.bigmodel.cn/api/paas/v4/chat/completions",
             data=json.dumps(body).encode(),
             headers={"Authorization": "Bearer " + zkey, "Content-Type": "application/json"})
@@ -189,7 +189,7 @@ def main():
     if os.path.exists("site/data.json"):
         store = json.load(open("site/data.json"))
     seen = {e["url"] for day in store.values() for e in day}
-    items = [i for i in fetch_telegram() + fetch_hn() if i["url"] not in seen][:70]
+    items = [i for i in fetch_telegram() + fetch_hn() if i["url"] not in seen][:40]
     print("seen urls:", len(seen))
     print("scanned:", len(items))
     if not items:

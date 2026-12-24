@@ -90,20 +90,35 @@ def llm(models, prompt, timeout=120, allow_paid=True):
             return content, "zhipu/glm-4.7-flash (paid fallback)"
     raise RuntimeError(f"all model chunks failed, last: {last_err}")
 
-def probe(models):
+STATS_PATH = "site/model_stats.json"
+def load_stats():
+    if os.path.exists(STATS_PATH):
+        return json.load(open(STATS_PATH))
+    return {}
+def save_stats(stats):
+    os.makedirs("site", exist_ok=True)
+    json.dump(stats, open(STATS_PATH, "w"), ensure_ascii=False)
+def bump(stats, model, key):
+    stats.setdefault(model, {"ok": 0, "fail": 0, "gen_ok": 0})[key] += 1
+def score(stats, model, pref_index):
+    st = stats.get(model, {"ok": 0, "fail": 0, "gen_ok": 0})
+    total = st["ok"] + st["fail"]
+    rate = (st["ok"] + 1) / (total + 2)          # Laplace smoothing
+    return rate * 2 + min(st["gen_ok"], 5) * 0.1 - pref_index * 0.01
+
+def probe(models, stats):
     alive, dead = [], []
     for m in models[:9]:
         try:
             t0 = time.time()
             text, _ = llm([m], "Reply with exactly: OK", timeout=45, allow_paid=False)
-            alive.append((m, round(time.time() - t0, 1)))
+            alive.append((m, round(time.time() - t0, 1))); bump(stats, m, "ok")
         except Exception as e:
-            dead.append((m, str(e)[:100]))
+            dead.append((m, str(e)[:100])); bump(stats, m, "fail")
     print("alive:", alive); print("dead:", dead)
-    chain = [m for m, _ in alive][:9] or models[:9]
-    if chain:  # rotate starting model daily among the best 9
-        k = datetime.now(CST).timetuple().tm_yday % len(chain)
-        chain = chain[k:] + chain[:k]
+    pref = {m: i for i, m in enumerate(models)}
+    chain = sorted([m for m, _ in alive], key=lambda m: -score(stats, m, pref[m]))[:9] or models[:9]
+    print("scores:", [(m, round(score(stats, m, pref[m]), 3)) for m in chain])
     return chain
 
 def fetch_telegram():
@@ -182,7 +197,8 @@ footer{{color:#aaa;font-size:12px;text-align:center;margin:28px 0}}</style></hea
 def main():
     models = free_models()
     print("free pool:", models)
-    chain = probe(models)
+    stats = load_stats()
+    chain = probe(models, stats)
     print("chain:", chain)
     os.makedirs("site", exist_ok=True)
     store = {}
@@ -195,6 +211,9 @@ def main():
     if not items:
         sys.exit("no items fetched")
     text, model_used = llm(chain, PROMPT + json.dumps(items, ensure_ascii=False))
+    if model_used in stats or ":free" in model_used:
+        bump(stats, model_used, "gen_ok")
+    save_stats(stats)
     m = re.search(r"\[.*\]", text, re.S)
     entries = json.loads(m.group(0)) if m else []
     entries = [e for e in entries if e.get("title") and e.get("url") and e["url"] not in seen][:10]

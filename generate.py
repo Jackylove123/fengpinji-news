@@ -42,20 +42,37 @@ def free_models():
     return ranked
 
 def llm(models, prompt, timeout=180):
-    """One request, native fallback across free models only, price capped at 0."""
-    body = {"models": models + ["openrouter/free"],
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 6000,
-            "provider": {"max_price": {"prompt": 0, "completion": 0}}}
-    req = urllib.request.Request(BASE + "/chat/completions",
-        data=json.dumps(body).encode(),
-        headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = json.loads(r.read().decode())
-    cost = (data.get("usage") or {}).get("cost")
-    if cost not in (0, 0.0, None):
-        raise RuntimeError(f"non-zero cost reported: {cost}")
-    return data["choices"][0]["message"]["content"], data.get("model", "?")
+    """Native fallback in chunks of 3 (API limit), free models only, price capped at 0.
+    On error/timeout/refusal, move to the next chunk."""
+    chain = list(models) + ["openrouter/free"]
+    last_err = None
+    for i in range(0, len(chain), 3):
+        chunk = chain[i:i + 3]
+        body = {"models": chunk,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 6000,
+                "provider": {"max_price": {"prompt": 0, "completion": 0}}}
+        req = urllib.request.Request(BASE + "/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            last_err = f"{chunk} HTTP {e.code}: {e.read().decode()[:200]}"
+            print("llm chunk failed:", last_err); continue
+        except Exception as e:
+            last_err = f"{chunk} {e}"
+            print("llm chunk failed:", last_err); continue
+        cost = (data.get("usage") or {}).get("cost")
+        if cost not in (0, 0.0, None):
+            raise RuntimeError(f"non-zero cost reported: {cost}")
+        content = data["choices"][0]["message"].get("content") or ""
+        if content.strip():
+            return content, data.get("model", "?")
+        last_err = f"{chunk} empty reply"
+        print("llm chunk failed:", last_err)
+    raise RuntimeError(f"all model chunks failed, last: {last_err}")
 
 def probe(models):
     alive, dead = [], []

@@ -247,6 +247,7 @@ def render(date_str, entries, model_used, scanned):
         for e in entries)
     return f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111827'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2338bdf8'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%2338bdf8' stroke-width='3' transform='rotate(-24 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%23f59e0b' stroke-width='3' transform='rotate(38 32 32)'/%3E%3C/svg%3E">
 <title>科技日报 {date_str}</title>
 <style>body{{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;background:#fafafa;color:#1a1a1a}}
 h1{{font-size:26px}} .sub{{color:#888;font-size:13px;margin-bottom:20px}}

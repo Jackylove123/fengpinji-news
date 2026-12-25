@@ -233,7 +233,7 @@ def fetch_reddit():
 
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
 任务：挑出真正重要的科技进展，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
-不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。
+不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
 英文源和中文源同等重要，不要因为语言偏向中文源；英文内容忠实译成中文标题和摘要。入选条目中英文源（RSS/Hacker News/英文 Telegram）尽量占一半以上，前提是质量够格。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
 最多 10 条，按重要性排序；不够格就少给，不要凑数。来源要多样，同一个来源最多 3 条。原始帖子：
@@ -256,7 +256,7 @@ h2{{font-size:17px;margin:0 0 8px}} h2 a{{color:#1a1a1a;text-decoration:none}} h
 p{{margin:0;line-height:1.65;font-size:15px}} .meta{{color:#999;font-size:12px;margin-top:10px}}
 footer{{color:#aaa;font-size:12px;text-align:center;margin:28px 0}}</style></head><body>
 <h1>科技日报 · {date_str}</h1>
-<div class="sub">AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)}</div>
+<div class="sub">AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)} · 上次拉取 {datetime.now(CST).strftime("%m-%d %H:%M")}</div>
 {cards}
 <footer>每日自动生成 · 内容来自公开源，摘要由 AI 生成，请以原文为准</footer>
 </body></html>"""

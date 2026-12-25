@@ -10,6 +10,7 @@ demoted automatically.
 """
 import html, json, os, re, sys, time, urllib.request, xml.etree.ElementTree as ET, urllib.error
 from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 
 KEY = os.environ["OPENROUTER_API_KEY"]
 BASE = "https://openrouter.ai/api/v1"
@@ -292,7 +293,18 @@ def main():
     save_stats(stats)
     m = re.search(r"\[.*\]", text, re.S)
     entries = json.loads(m.group(0)) if m else []
-    entries = [e for e in entries if e.get("title") and e.get("url") and e["url"] not in seen][:10]
+    entries = [e for e in entries if e.get("title") and e.get("url") and e["url"] not in seen]
+    def bigrams(t):
+        t = re.sub(r"[^0-9a-z\u4e00-\u9fff]", "", t.lower())
+        return {t[i:i+2] for i in range(len(t) - 1)}
+    published = [bigrams(e["title"]) for day in store.values() for e in day]
+    kept = []
+    for e in entries:
+        bg = bigrams(e["title"])
+        if any(bg and len(bg & p) / max(len(bg | p), 1) > 0.45 for p in published):
+            print("dup title dropped:", e["title"]); continue
+        kept.append(e); published.append(bg)
+    entries = kept[:10]
     ts_by_url = {i["url"]: i.get("ts", 0) for i in items}
     for e in entries:
         e["ts"] = ts_by_url.get(e["url"], 0)

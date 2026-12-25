@@ -182,6 +182,17 @@ RSS = [
     ("arXiv cs.AI", "https://export.arxiv.org/rss/cs.AI"),
     ("arXiv cs.RO", "https://export.arxiv.org/rss/cs.RO"),
     ("bioRxiv", "https://www.biorxiv.org/rss/recent.xml"),
+    ("WIRED", "https://www.wired.com/feed/rss"),
+    ("Engadget", "https://www.engadget.com/rss.xml"),
+    ("OpenAI News", "https://openai.com/news/rss.xml"),
+    ("Google DeepMind", "https://deepmind.google/blog/rss.xml"),
+    ("Hugging Face", "https://huggingface.co/blog/feed.xml"),
+    ("NVIDIA Blog", "https://blogs.nvidia.com/feed/"),
+    ("Apple ML", "https://machinelearning.apple.com/rss.xml"),
+    ("IT之家", "https://www.ithome.com/rss/"),
+    ("量子位", "https://www.qbitai.com/feed"),
+    ("Semiconductor Engineering", "https://semiengineering.com/feed/"),
+    ("EE Times", "https://www.eetimes.com/feed/"),
 ]
 REDDIT = ["MachineLearning", "robotics", "singularity", "biotech", "QuantumComputing"]
 

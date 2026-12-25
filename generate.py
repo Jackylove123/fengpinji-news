@@ -247,7 +247,7 @@ PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到�
 不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
 英文源和中文源同等重要，不要因为语言偏向中文源；英文内容忠实译成中文标题和摘要。入选条目中英文源（RSS/Hacker News/英文 Telegram）尽量占一半以上，前提是质量够格。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
-最多 10 条，按重要性排序；不够格就少给，不要凑数。来源要多样，同一个来源最多 3 条。原始帖子：
+只要是真正重要的新闻都收进来，不限条数；不重要的不要凑数。按重要性排序。来源要多样，同一个来源最多 4 条。原始帖子：
 """
 
 def render(date_str, entries, model_used, scanned):
@@ -288,7 +288,7 @@ def main():
     for i in raw:
         by_source.setdefault(i["source"], []).append(i)
     items = []
-    while len(items) < 60 and any(by_source.values()):
+    while len(items) < 90 and any(by_source.values()):
         for src in list(by_source):
             if by_source[src] and len([x for x in items if x["source"] == src]) < 6:
                 items.append(by_source[src].pop(0))
@@ -316,7 +316,7 @@ def main():
         if any(bg and len(bg & p) / max(len(bg | p), 1) > 0.45 for p in published):
             print("dup title dropped:", e["title"]); continue
         kept.append(e); published.append(bg)
-    entries = kept[:10]
+    entries = kept[:40]
     ts_by_url = {i["url"]: i.get("ts", 0) for i in items}
     for e in entries:
         e["ts"] = ts_by_url.get(e["url"], 0)

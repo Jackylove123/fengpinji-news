@@ -267,9 +267,23 @@ h2{{font-size:17px;margin:0 0 8px}} h2 a{{color:#1a1a1a;text-decoration:none}} h
 p{{margin:0;line-height:1.65;font-size:15px}} .meta{{color:#999;font-size:12px;margin-top:10px}}
 footer{{color:#aaa;font-size:12px;text-align:center;margin:28px 0}}</style></head><body>
 <h1>科技日报 · {date_str}</h1>
-<div class="sub">AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)} · 上次拉取 {datetime.now(CST).strftime("%m-%d %H:%M")}</div>
+<div class="sub"><button id="refresh" onclick="doRefresh()" style="float:right;padding:6px 14px;border:1px solid #ddd;border-radius:8px;background:#fff;cursor:pointer;font-size:13px">刷新新闻</button>AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)} · 上次拉取 {datetime.now(CST).strftime("%m-%d %H:%M")}</div>
 {cards}
-<footer>每日自动生成 · 内容来自公开源，摘要由 AI 生成，请以原文为准</footer>
+<script>
+async function doRefresh(){{
+  const b=document.getElementById('refresh');
+    b.disabled=true;b.textContent='正在请求…';
+      try{{
+          const r=await fetch('https://news-trigger.jichengyu86.workers.dev',{{method:'POST'}});
+              const d=await r.json();
+                  if(d.ok){{b.textContent='已开始抓取，约2分钟后自动刷新（今日'+d.today+'/'+d.cap+'）';setTimeout(()=>location.reload(),120000);}}
+                      else if(r.status===409){{b.textContent='正在抓取中，稍等';b.disabled=false;}}
+                          else if(r.status===429){{b.textContent='今日已达40次上限';}}
+                              else{{b.textContent='触发失败，再试一次';b.disabled=false;}}
+                                }}catch(e){{b.textContent='网络错误，再试一次';b.disabled=false;}}
+                                }}
+                                </script>
+                                <footer>每日自动生成 · 内容来自公开源，摘要由 AI 生成，请以原文为准</footer>
 </body></html>"""
 
 def main():

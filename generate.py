@@ -243,11 +243,11 @@ def fetch_reddit():
     return items
 
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
-任务：挑出真正重要的科技进展，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
-不要不温不火的小事、常规小更新、广告、引流。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
+任务：挑出重要或有价值的科技新闻，宁可多收不要漏掉大事，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
+只排除广告、引流、纯营销软文和毫无信息量的小更新；产品发布、模型更新、政策法规、公司重大动态、研究突破、行业数据都算重要。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
 英文源和中文源同等重要，不要因为语言偏向中文源；英文内容忠实译成中文标题和摘要。入选条目中英文源（RSS/Hacker News/英文 Telegram）尽量占一半以上，前提是质量够格。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
-只要是真正重要的新闻都收进来，不限条数；不重要的不要凑数。按重要性排序。来源要多样，同一个来源最多 4 条。原始帖子：
+重要和有价值的都收进来，不限条数；拿不准的倾向于收。按重要性排序。来源要多样，同一个来源最多 4 条。原始帖子：
 """
 
 def render(date_str, entries, model_used, scanned):
@@ -302,9 +302,9 @@ def main():
     for i in raw:
         by_source.setdefault(i["source"], []).append(i)
     items = []
-    while len(items) < 90 and any(by_source.values()):
+    while len(items) < 140 and any(by_source.values()):
         for src in list(by_source):
-            if by_source[src] and len([x for x in items if x["source"] == src]) < 6:
+            if by_source[src] and len([x for x in items if x["source"] == src]) < 10:
                 items.append(by_source[src].pop(0))
             elif by_source[src]:
                 by_source[src] = []

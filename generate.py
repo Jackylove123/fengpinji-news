@@ -251,7 +251,7 @@ X_HANDLES = ["AnthropicAI","GoogleDeepMind","OpenAI","Figure_robot","GoogleQuant
 def fetch_x():
     items = []
     for h in X_HANDLES:
-      for attempt in range(2):
+      for attempt in range(3):
         try:
             raw = http(f"https://api.fxtwitter.com/2/profile/{h}/statuses?with_replies=1&count=10",
                        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept": "*/*"}, timeout=25)
@@ -271,7 +271,7 @@ def fetch_x():
                               "time": "", "ts": ts})
             break
         except Exception as e:
-            if attempt == 1:
+            if attempt == 2:
                 print("x skip", h, str(e)[:80])
             time.sleep(1)
     print("x items:", len(items))
@@ -352,7 +352,7 @@ def main():
     if os.path.exists("site/data.json"):
         store = json.load(open("site/data.json"))
     seen = {e["url"] for day in store.values() for e in day}
-    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() + fetch_x() if i["url"] not in seen and not (i.get("ts") and i["ts"] < time.time() - 48*3600)]
+    raw = [i for i in fetch_x() + fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() if i["url"] not in seen and not (i.get("ts") and i["ts"] < time.time() - 48*3600)]
     by_source = {}
     for i in raw:
         by_source.setdefault(i["source"], []).append(i)

@@ -242,9 +242,45 @@ def fetch_reddit():
                               "ts": d.get("created_utc", 0)})
     return items
 
+X_HANDLES = ["AnthropicAI","GoogleDeepMind","OpenAI","Figure_robot","GoogleQuantumAI",
+ "PsiQuantum","arcinstitute","polynoamial","chelseabfinn","MistralAI","AIatMeta",
+ "deepseek_ai","Kimi_Moonshot","physical_int","QuantinuumQC","ProfluentBio","bfl_ai",
+ "DrJimFan","hausman_k","elonmusk","sama","demishassabis","karpathy","ylecun",
+ "elder_plinius","swyx","simonw","emollick"]
+
+def fetch_x():
+    items = []
+    for h in X_HANDLES:
+      for attempt in range(2):
+        try:
+            raw = http(f"https://api.fxtwitter.com/2/profile/{h}/statuses?with_replies=1&count=10",
+                       headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept": "*/*"}, timeout=25)
+            d = json.loads(raw)
+            for st in (d.get("results") or [])[:10]:
+                if st.get("type") != "status":
+                    continue
+                author = (st.get("author") or {}).get("screen_name", "")
+                if author.lower() != h.lower():
+                    continue
+                text = (st.get("text") or "").strip()
+                if len(text) < 30:
+                    continue
+                ts = st.get("created_timestamp") or 0
+                items.append({"source": f"X @{h}", "text": text[:600],
+                              "url": st.get("url") or f"https://x.com/{h}/status/{st.get('id')}",
+                              "time": "", "ts": ts})
+            break
+        except Exception as e:
+            if attempt == 1:
+                print("x skip", h, str(e)[:80])
+            time.sleep(1)
+    print("x items:", len(items))
+    return items
+
+
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
 任务：挑出重要或有价值的科技新闻，宁可多收不要漏掉大事，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。
-只排除广告、引流、纯营销软文和毫无信息量的小更新；产品发布、模型更新、政策法规、公司重大动态、研究突破、行业数据都算重要。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
+只排除广告、引流、纯营销软文和毫无信息量的小更新；产品发布、模型更新、政策法规、公司重大动态、研究突破、行业数据都算重要。X 大V和内部人的爆料、小道消息、未发布产品线索非常有价值，优先收，标题或摘要里标明「爆料/未核实」；纯生活帖、转发抽奖、情绪发言不要。同一事件只留一条。标题和摘要必须与原文实体一致：公司、产品、人物名称照原文，不要张冠李戴（例如 Grok 是 xAI 的、不是 OpenAI 的），不确定的实体宁可不写进标题。
 英文源和中文源同等重要，不要因为语言偏向中文源；英文内容忠实译成中文标题和摘要。入选条目中英文源（RSS/Hacker News/英文 Telegram）尽量占一半以上，前提是质量够格。输出纯 JSON 数组，不要任何其他文字，每条格式：
 {"title":"中文标题","summary":"2-3句中文摘要，说清发生了什么、为什么重要","source":"来源","url":"原链接","time":"时间"}
 重要和有价值的都收进来，不限条数；拿不准的倾向于收。按重要性排序。来源要多样，同一个来源最多 4 条。原始帖子：
@@ -316,7 +352,7 @@ def main():
     if os.path.exists("site/data.json"):
         store = json.load(open("site/data.json"))
     seen = {e["url"] for day in store.values() for e in day}
-    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() if i["url"] not in seen and not (i.get("ts") and i["ts"] < time.time() - 48*3600)]
+    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() + fetch_x() if i["url"] not in seen and not (i.get("ts") and i["ts"] < time.time() - 48*3600)]
     by_source = {}
     for i in raw:
         by_source.setdefault(i["source"], []).append(i)

@@ -297,7 +297,7 @@ def main():
     if os.path.exists("site/data.json"):
         store = json.load(open("site/data.json"))
     seen = {e["url"] for day in store.values() for e in day}
-    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() if i["url"] not in seen]
+    raw = [i for i in fetch_telegram() + fetch_hn() + fetch_rss() + fetch_reddit() if i["url"] not in seen and not (i.get("ts") and i["ts"] < time.time() - 48*3600)]
     by_source = {}
     for i in raw:
         by_source.setdefault(i["source"], []).append(i)
@@ -327,10 +327,10 @@ def main():
     kept = []
     for e in entries:
         bg = bigrams(e["title"])
-        if any(bg and len(bg & p) / max(len(bg | p), 1) > 0.45 for p in published):
+        if any(bg and len(bg & p) / max(len(bg | p), 1) > 0.32 for p in published):
             print("dup title dropped:", e["title"]); continue
         kept.append(e); published.append(bg)
-    entries = kept[:40]
+    entries = kept[:60]
     ts_by_url = {i["url"]: i.get("ts", 0) for i in items}
     for e in entries:
         e["ts"] = ts_by_url.get(e["url"], 0)

@@ -246,7 +246,12 @@ X_HANDLES = ["AnthropicAI","GoogleDeepMind","OpenAI","Figure_robot","GoogleQuant
  "PsiQuantum","arcinstitute","polynoamial","chelseabfinn","MistralAI","AIatMeta",
  "deepseek_ai","Kimi_Moonshot","physical_int","QuantinuumQC","ProfluentBio","bfl_ai",
  "DrJimFan","hausman_k","elonmusk","sama","demishassabis","karpathy","ylecun",
- "elder_plinius","swyx","simonw","emollick"]
+ "elder_plinius","swyx","simonw","emollick","gdb","svlevine","pabbeel","janleike",
+ "arthurmensch","_akhaliq","BostonDynamics","InsilicoMeds","Zai_org","jeffdean",
+ "ylecun","fchollet","GaryMarcus","rowancheung","TheRundownAI","aixbt_agent",
+ "NVIDIAAI","huggingface","LangChainAI","weights_biases","perplexity_ai","xai",
+ "GoogleAI","MetaAI","MicrosoftAI","AmazonScience","Apple","Tesla_Optimus",
+ "AgilityRobotics","FigureAI","1x_tech","Apptronik"]
 
 def fetch_x():
     items = []

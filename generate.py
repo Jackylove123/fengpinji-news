@@ -242,26 +242,166 @@ def fetch_reddit():
                               "ts": d.get("created_utc", 0)})
     return items
 
-X_HANDLES = ["AnthropicAI","GoogleDeepMind","OpenAI","Figure_robot","GoogleQuantumAI",
- "PsiQuantum","arcinstitute","polynoamial","chelseabfinn","MistralAI","AIatMeta",
- "deepseek_ai","Kimi_Moonshot","physical_int","QuantinuumQC","ProfluentBio","bfl_ai",
- "DrJimFan","hausman_k","elonmusk","sama","demishassabis","karpathy","ylecun",
- "elder_plinius","swyx","simonw","emollick","gdb","svlevine","pabbeel","janleike",
- "arthurmensch","_akhaliq","BostonDynamics","InsilicoMeds","Zai_org","jeffdean",
- "ylecun","fchollet","GaryMarcus","rowancheung","TheRundownAI","aixbt_agent",
- "NVIDIAAI","huggingface","LangChainAI","weights_biases","perplexity_ai","xai",
- "GoogleAI","MetaAI","MicrosoftAI","AmazonScience","Apple","Tesla_Optimus",
- "AgilityRobotics","FigureAI","1x_tech","Apptronik"]
+X_HANDLES = [
+ "AnthropicAI",
+ "GoogleDeepMind",
+ "OpenAI",
+ "Figure_robot",
+ "GoogleQuantumAI",
+ "PsiQuantum",
+ "arcinstitute",
+ "polynoamial",
+ "chelseabfinn",
+ "MistralAI",
+ "AIatMeta",
+ "deepseek_ai",
+ "Kimi_Moonshot",
+ "physical_int",
+ "QuantinuumQC",
+ "ProfluentBio",
+ "bfl_ai",
+ "DrJimFan",
+ "hausman_k",
+ "elonmusk",
+ "sama",
+ "demishassabis",
+ "karpathy",
+ "ylecun",
+ "elder_plinius",
+ "swyx",
+ "simonw",
+ "emollick",
+ "gdb",
+ "svlevine",
+ "pabbeel",
+ "janleike",
+ "arthurmensch",
+ "_akhaliq",
+ "BostonDynamics",
+ "InsilicoMeds",
+ "Zai_org",
+ "jeffdean",
+ "ylecun",
+ "fchollet",
+ "GaryMarcus",
+ "rowancheung",
+ "TheRundownAI",
+ "aixbt_agent",
+ "NVIDIAAI",
+ "huggingface",
+ "LangChainAI",
+ "weights_biases",
+ "perplexity_ai",
+ "xai",
+ "GoogleAI",
+ "MetaAI",
+ "MicrosoftAI",
+ "AmazonScience",
+ "Apple",
+ "Tesla_Optimus",
+ "AgilityRobotics",
+ "FigureAI",
+ "1x_tech",
+ "Apptronik",
+ "darioamodei",
+ "ilyasut",
+ "miramurati",
+ "kevinweil",
+ "AlecRad",
+ "lilianweng",
+ "hardmaru",
+ "jackclarkSF",
+ "OpenAIDevs",
+ "ChatGPTapp",
+ "GeminiApp",
+ "DeepMind",
+ "GoogleLabs",
+ "NotebookLM",
+ "nvidia",
+ "AMD",
+ "intel",
+ "Qualcomm",
+ "TSMC",
+ "ASMLcompany",
+ "Arm",
+ "SpaceX",
+ "NASA",
+ "blueorigin",
+ "RocketLab",
+ "planet",
+ "RelativitySpace",
+ "CovariantAI",
+ "skildai",
+ "PhysicalIntelligence",
+ "pi_ai",
+ "WorldLabsAI",
+ "feifeili",
+ "IonQ_Inc",
+ "Rigetti",
+ "AliceBobCat",
+ "PasqalQuantum",
+ "QuEraComputing",
+ "IsomorphicLabs",
+ "RecursionPharma",
+ "XairaThera",
+ "GenerateBiomedicines",
+ "ClementDelangue",
+ "osanseviero",
+ "PhilippSchmid",
+ "victormustar",
+ "midjourney",
+ "runwayml",
+ "elevenlabsio",
+ "suno",
+ "pika_labs",
+ "LumaLabsAI",
+ "StabilityAI",
+ "cursor_ai",
+ "windsurf_ai",
+ "Replit",
+ "vercel",
+ "supabase",
+ "linear",
+ "figma",
+ "a16z",
+ "ycombinator",
+ "paulg",
+ "naval",
+ "balajis",
+ "pmarca",
+ "garrytan",
+ "levelsio",
+ "marckohlbrugge",
+ "dannypostmaa",
+ "tibo_maker",
+ "TechCrunch",
+ "verge",
+ "WIRED",
+ "arstechnica",
+ "MITTechReview",
+ "ScienceMagazine",
+ "Nature",
+ "AndrewYNg",
+ "OriolVinyalsML",
+ "JimFan",
+ "nvidiaomniverse",
+ "satyanadella",
+ "sundarpichai",
+ "tim_cook",
+ "finkd",
+ "DeepSeek",
+ "Alibaba_Qwen",
+ "MiniMax__AI",
+ "StepFun"]
 
-def fetch_x():
-    items = []
-    for h in X_HANDLES:
-      for attempt in range(3):
+def _fetch_x_one(h):
+    for attempt in range(2):
         try:
-            raw = http(f"https://api.fxtwitter.com/2/profile/{h}/statuses?with_replies=1&count=10",
-                       headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept": "*/*"}, timeout=25)
+            raw = http(f"https://api.fxtwitter.com/2/profile/{h}/statuses?with_replies=1&count=8",
+                       headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36", "Accept": "*/*"}, timeout=20)
             d = json.loads(raw)
-            for st in (d.get("results") or [])[:10]:
+            out = []
+            for st in (d.get("results") or [])[:8]:
                 if st.get("type") != "status":
                     continue
                 author = (st.get("author") or {}).get("screen_name", "")
@@ -270,18 +410,22 @@ def fetch_x():
                 text = (st.get("text") or "").strip()
                 if len(text) < 30:
                     continue
-                ts = st.get("created_timestamp") or 0
-                items.append({"source": f"X @{h}", "text": text[:600],
-                              "url": st.get("url") or f"https://x.com/{h}/status/{st.get('id')}",
-                              "time": "", "ts": ts})
-            break
-        except Exception as e:
-            if attempt == 2:
-                print("x skip", h, str(e)[:80])
+                out.append({"source": f"X @{h}", "text": text[:600],
+                            "url": st.get("url") or f"https://x.com/{h}/status/{st.get('id')}",
+                            "time": "", "ts": st.get("created_timestamp") or 0})
+            return out
+        except Exception:
             time.sleep(1)
-    print("x items:", len(items))
-    return items
+    return []
 
+def fetch_x():
+    from concurrent.futures import ThreadPoolExecutor
+    items = []
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        for out in ex.map(_fetch_x_one, X_HANDLES):
+            items.extend(out)
+    print("x items:", len(items), "handles:", len(X_HANDLES))
+    return items
 
 PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到的原始帖子（JSON）。
 任务：挑出重要或有价值的科技新闻，宁可多收不要漏掉大事，重点方向 AI 研究和模型、机器人、生物科技、量子；航天和芯片只收大事。

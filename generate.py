@@ -252,39 +252,58 @@ PROMPT = """你是科技新闻编辑。下面是过去一天从多个源抓到�
 
 def render(date_str, entries, model_used, scanned):
     cards = "\n".join(
-        f'<article><h2><a href="{html.escape(e["url"])}">{html.escape(e["title"])}</a></h2>'
+        f'<article><h2><a href="{html.escape(e["url"])}" target="_blank">{html.escape(e["title"])}</a></h2>'
         f'<p>{html.escape(e["summary"])}</p>'
-        f'<div class="meta">{html.escape(e["source"])} · {html.escape(e.get("time",""))}</div></article>'
+        f'<div class="meta"><span class="src">{html.escape(e["source"])}</span><span>{html.escape(e.get("time",""))}</span></div></article>'
         for e in entries)
     return f"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111827'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2338bdf8'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%2338bdf8' stroke-width='3' transform='rotate(-24 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%23f59e0b' stroke-width='3' transform='rotate(38 32 32)'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1120'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2338bdf8'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%2338bdf8' stroke-width='3' transform='rotate(-24 32 32)'/%3E%3Cellipse cx='32' cy='32' rx='24' ry='10' fill='none' stroke='%23f59e0b' stroke-width='3' transform='rotate(38 32 32)'/%3E%3C/svg%3E">
 <title>科技日报 {date_str}</title>
-<style>body{{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;background:#fafafa;color:#1a1a1a}}
-h1{{font-size:26px}} .sub{{color:#888;font-size:13px;margin-bottom:20px}}
-article{{background:#fff;border:1px solid #e5e5e5;border-radius:12px;padding:16px 18px;margin-bottom:14px}}
-h2{{font-size:17px;margin:0 0 8px}} h2 a{{color:#1a1a1a;text-decoration:none}} h2 a:hover{{color:#2563eb}}
-p{{margin:0;line-height:1.65;font-size:15px}} .meta{{color:#999;font-size:12px;margin-top:10px}}
-footer{{color:#aaa;font-size:12px;text-align:center;margin:28px 0}}</style></head><body>
-<h1>科技日报 · {date_str}</h1>
-<div class="sub"><button id="refresh" onclick="doRefresh()" style="float:right;padding:6px 14px;border:1px solid #ddd;border-radius:8px;background:#fff;cursor:pointer;font-size:13px">刷新新闻</button>AI / 机器人 / 生物科技 / 量子 · 扫描 {scanned} 条精选 {len(entries)} 条 · 模型 {html.escape(model_used)} · 上次拉取 {datetime.now(CST).strftime("%m-%d %H:%M")}</div>
+<style>
+*{{box-sizing:border-box}}
+body{{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e6edf7;background:#070d1a;background-image:radial-gradient(900px 500px at 15% -5%,rgba(56,189,248,.22),transparent 60%),radial-gradient(800px 500px at 90% 0%,rgba(167,139,250,.18),transparent 60%),radial-gradient(700px 600px at 50% 110%,rgba(52,211,153,.12),transparent 60%);background-attachment:fixed;min-height:100vh}}
+.wrap{{max-width:820px;margin:0 auto;padding:36px 18px 20px}}
+header{{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:6px}}
+h1{{font-size:32px;margin:0;letter-spacing:.5px;background:linear-gradient(90deg,#7dd3fc,#a78bfa,#34d399);-webkit-background-clip:text;background-clip:text;color:transparent}}
+.date{{font-family:ui-monospace,Menlo,monospace;color:#7c8db0;font-size:13px;margin-top:6px}}
+#refresh{{flex:none;padding:9px 18px;border:1px solid rgba(125,211,252,.45);border-radius:999px;background:rgba(56,189,248,.12);color:#bae6fd;cursor:pointer;font-size:14px;backdrop-filter:blur(8px);transition:all .2s}}
+#refresh:hover:not(:disabled){{background:rgba(56,189,248,.28);box-shadow:0 0 18px rgba(56,189,248,.35)}}
+#refresh:disabled{{opacity:.65;cursor:default}}
+.model{{font-family:ui-monospace,Menlo,monospace;color:#5b6b8c;font-size:12px;margin:14px 0 22px;padding-bottom:16px;border-bottom:1px solid rgba(148,163,184,.16)}}
+.model b{{color:#38bdf8;font-weight:600}}
+article{{background:linear-gradient(160deg,rgba(30,41,59,.72),rgba(15,23,42,.72));border:1px solid rgba(148,163,184,.16);border-radius:16px;padding:18px 20px;margin-bottom:14px;backdrop-filter:blur(10px);transition:border-color .2s,transform .2s,box-shadow .2s}}
+article:hover{{border-color:rgba(125,211,252,.45);transform:translateY(-1px);box-shadow:0 8px 28px rgba(2,6,23,.55),0 0 0 1px rgba(125,211,252,.08)}}
+h2{{font-size:17px;line-height:1.45;margin:0 0 8px}}
+h2 a{{color:#f1f5f9;text-decoration:none}}
+h2 a:hover{{color:#7dd3fc}}
+p{{margin:0;line-height:1.7;font-size:14.5px;color:#b6c2d9}}
+.meta{{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:#64748b}}
+.src{{color:#38bdf8}}
+footer{{color:#475569;font-size:12px;text-align:center;margin:30px 0 10px;font-family:ui-monospace,Menlo,monospace}}
+@media(max-width:560px){{h1{{font-size:26px}}article{{padding:15px 16px}}}}
+</style></head><body>
+<div class="wrap">
+<header><div><h1>科技日报</h1><div class="date">{date_str}</div></div>
+<button id="refresh" onclick="doRefresh()">刷新新闻</button></header>
+<div class="model">MODEL <b>{html.escape(model_used)}</b> · {datetime.now(CST).strftime("%m-%d %H:%M")}</div>
 {cards}
 <script>
 async function doRefresh(){{
   const b=document.getElementById('refresh');
-    b.disabled=true;b.textContent='正在请求…';
-      try{{
-          const r=await fetch('https://news-trigger.jichengyu86.workers.dev',{{method:'POST'}});
-              const d=await r.json();
-                  if(d.ok){{b.textContent='已开始抓取，约2分钟后自动刷新（今日'+d.today+'/'+d.cap+'）';setTimeout(()=>location.reload(),120000);}}
-                      else if(r.status===409){{b.textContent='正在抓取中，稍等';b.disabled=false;}}
-                          else if(r.status===429){{b.textContent='今日已达40次上限';}}
-                              else{{b.textContent='触发失败，再试一次';b.disabled=false;}}
-                                }}catch(e){{b.textContent='网络错误，再试一次';b.disabled=false;}}
-                                }}
-                                </script>
-                                <footer>每日自动生成 · 内容来自公开源，摘要由 AI 生成，请以原文为准</footer>
-</body></html>"""
+  b.disabled=true;b.textContent='正在请求…';
+  try{{
+    const r=await fetch('https://news-trigger.jichengyu86.workers.dev',{{method:'POST'}});
+    const d=await r.json();
+    if(d.ok){{b.textContent='已开始抓取，约2分钟后自动刷新（今日'+d.today+'/'+d.cap+'）';setTimeout(()=>location.reload(),120000);}}
+    else if(r.status===409){{b.textContent='正在抓取中，稍等';b.disabled=false;}}
+    else if(r.status===429){{b.textContent='今日已达40次上限';}}
+    else{{b.textContent='触发失败，再试一次';b.disabled=false;}}
+  }}catch(e){{b.textContent='网络错误，再试一次';b.disabled=false;}}
+}}
+</script>
+<footer>AI GENERATED · VERIFY WITH SOURCE</footer>
+</div></body></html>"""
 
 def main():
     models = free_models()
